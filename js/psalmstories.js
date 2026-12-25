@@ -1,0 +1,72 @@
+// 卷三的東西和景：會長大的葡萄樹、野豬、麻雀的窩、發光的球、在半空折斷的箭、嗎哪、鵪鶉
+import { C, E, P, PLUG, paint, rng } from './art.js';
+import { Actor, DARK, G, P2, R, begin, bg, glint, glow, later, lerp, makeTerrain, onUpdate, play, setMood, tween } from './kit.js';
+import { P as sparks } from './stagecraft.js';
+import { farLights } from './battle.js';
+
+const WOOD = ['#3c2418', '#64402a', '#906440', '#c09464'], CHAR = ['#1c1618', '#342a2a', '#54443e', '#7c665a'], LEAF = [['#1c4a28', '#2f7034', '#58a03c', '#a0d05c'], ['#24582c', '#3c8438', '#70b044', '#b8dc70']], GRAPE = ['#3c1c58', '#64348c', '#9458c0', '#d0a0f0'], GOLD = ['#7c4c10', '#b87c1c', '#e8b83c', '#fff0a4'], flat = { noInk: 1 };
+// 每一條枝子：[往哪一邊, 從多高長出來, 伸多遠, 往上彎多少, 第幾期開始長]
+const BRANCHES = [[-1, 64, 118, 22, 1], [1, 58, 122, 24, 1], [-1, 86, 92, 14, 2], [1, 82, 96, 16, 2], [-1, 44, 84, 26, 3], [1, 40, 80, 28, 3]];
+const vineAt = ([side, from, reach, bend], t, tall = 100) => [130 + side * (2 + t * reach), 128 - (128 - from) * tall / 100 - Math.sin(t * Math.PI * 0.75) * bend + t * t * 12];
+Object.assign(PLUG, {
+  // 窩裡三隻小鳥；open 是張大了口等著吃
+  nestlings: pose => { const parts = [], open = pose === 'open', TWIG = ['#3c2814', '#644824', '#8c6c3c', '#b89458'], DOWN = ['#8c7450', '#b89c70', '#dcc498', '#f4e4c0'], BILL = ['#a84c14', '#e08024', '#f8b040', '#ffd880'], random = rng(23);
+    [[15, 0], [29, -3], [43, 0]].forEach(([x, dy], index) => { const lean = index - 1; parts.push(E(x, 27 + dy, 6.4, 8, DOWN), E(x, 17 + dy, 5.6, 5.4, DOWN, { bias: 0.08 })); if (open) parts.push(P([[x - 4.4 + lean, 5 + dy], [x + 4.4 + lean, 5 + dy], [x + 2.6, 14 + dy], [x - 2.6, 14 + dy]], BILL), P([[x - 2.6 + lean, 6.6 + dy], [x + 2.6 + lean, 6.6 + dy], [x, 13 + dy]], ['#b83838', '#e06058', '#f89080', '#ffb8a8'], { noInk: 1 })); else parts.push(P([[x - 2, 17 + dy], [x + 2, 17 + dy], [x, 21 + dy]], BILL)); parts.push(E(x - 2.6, 15.6 + dy, 0.9, 0.9, ['#14100c', '#14100c', '#14100c', '#14100c'], { noInk: 1 }), E(x + 2.6, 15.6 + dy, 0.9, 0.9, ['#14100c', '#14100c', '#14100c', '#14100c'], { noInk: 1 })); });
+    parts.push(E(29, 37, 26, 9.6, TWIG)); for (let i = 0; i < 22; i++) { const x = 5 + random() * 48, y = 31 + random() * 12; parts.push(C(x, y, x + 5 + random() * 6, y + (random() - 0.5) * 5, 0.8, 0.7, TWIG, { noInk: 1, bias: (random() - 0.4) * 0.3 })); } return paint(58, 48, parts); },
+  // 一棵葡萄樹，0 是剛栽下的苗，5 是爬滿了；burnt 是燒過的
+  greatvine: stage => { const burnt = stage === 'burnt', age = burnt ? 5 : +stage, random = rng(29), parts = [], wood = burnt ? CHAR : WOOD, tall = burnt ? 74 : [16, 34, 56, 78, 92, 100][age], thick = 1.6 + age * 0.9; parts.push(C(130, 128, 128, 128 - tall * 0.5, thick, thick * 0.8, wood), C(128, 128 - tall * 0.5, 131, 128 - tall, thick * 0.8, thick * 0.5, wood)); if (age > 1) parts.push(C(130, 127, 120, 129, 2, 1, wood), C(130, 127, 141, 129, 2, 1, wood));
+    const leafAt = (x, y, size) => parts.push(E(x, y, size, size * 0.8, LEAF[random() > 0.5 ? 1 : 0], { rot: random() * 2 }));
+    BRANCHES.forEach(branch => { const grown = burnt ? 0.5 + random() * 0.24 : Math.min(1, Math.max(0, (age - branch[4] + 0.7) / 2.4)); if (grown <= 0) return; const steps = Math.ceil(16 * grown); let last = vineAt(branch, 0, tall); for (let i = 1; i <= steps; i++) { const now = vineAt(branch, i / 16, tall); parts.push(C(last[0], last[1], now[0], now[1], 2.2 - i * 0.08, 2.1 - i * 0.08, wood)); last = now; } if (burnt) return; for (let i = 1; i <= steps * 1.8; i++) { const [x, y] = vineAt(branch, i / 28.8, tall); leafAt(x + (random() - 0.5) * 9, y + (random() - 0.6) * 11, 4 + random() * 3.2); } if (age > 3) for (let i = 3; i <= steps; i += 3) { const [x, y] = vineAt(branch, i / 16, tall); for (let j = 0; j < 7; j++) parts.push(E(x + (j % 3 - 1) * 3 * (j < 6 ? 1 : 0), y + 9 + Math.floor(j / 3) * 3.4, 2.1, 2.1, GRAPE, flat)); } });
+    if (!burnt) for (let i = 0; i < 3 + age * 4; i++) leafAt(130 + (random() - 0.5) * (8 + age * 9), 128 - tall + (random() - 0.4) * (6 + age * 4), 3 + age * 0.5 + random() * 2); return paint(260, 130, parts); },
+  wildboar: () => { const HIDE = ['#241a18', '#43312a', '#6c5140', '#9c7c60'], parts = []; for (const x of [13, 18, 31, 36]) parts.push(C(x, 21, x, 31, 2, 1.5, HIDE)); parts.push(E(24, 16, 16, 9, HIDE), E(39, 17, 8, 7, HIDE), C(44, 19, 51, 21, 3.4, 2.8, HIDE), E(51, 21, 1.6, 2.2, ['#5c3a34', '#8c5c50', '#b88474'], flat), C(47, 23, 50, 18, 0.8, 0.5, ['#c8bca0', '#f0e8d0', '#ffffff'], flat), P([[34, 10], [38, 6], [40, 12]], HIDE), C(8, 14, 4, 18, 0.9, 0.7, HIDE)); for (let i = 0; i < 9; i++) parts.push(C(12 + i * 2.7, 9 - Math.sin(i / 8 * 3) * 1.6, 11 + i * 2.7, 5 - Math.sin(i / 8 * 3) * 2, 0.7, 0.4, HIDE, flat)); parts.push(E(41, 14, 1, 1, ['#ffd070', '#fff0b0'], flat)); return paint(54, 33, parts); },
+  // 麻雀和燕子：0 收著翅膀，1 張開
+  sparrow: open => { const BROWN = ['#4c3020', '#7c5434', '#ac7c50', '#dcb488'], parts = [E(9, 10, 5, 4, BROWN), E(13.4, 7, 3, 2.8, BROWN), C(5, 11, 1, 13, 1.4, 1, BROWN), E(10, 12, 3, 1.8, ['#c8b090', '#e8d8b8', '#fff4dc'], flat), C(16, 7.4, 17.6, 7.8, 0.7, 0.4, ['#5c4430', '#8c6c48'], flat)]; if (+open) parts.push(P([[6, 8], [2, 1], [11, 7]], BROWN), P([[9, 8], [12, 0], [13, 8]], BROWN)); else parts.push(C(6, 9, 11, 10, 1.7, 1.2, ['#38241a', '#5c3c28', '#84583a'], flat)); parts.push(E(14, 6.6, 0.6, 0.6, ['#140c0c'], flat)); return paint(19, 15, parts); },
+  swallow: open => { const BLUE = ['#141c40', '#24346c', '#3c5ca0', '#7c9cd8'], parts = [E(10, 9, 5, 3.4, BLUE), E(14, 7, 2.8, 2.6, BLUE), E(12, 10.4, 3.4, 1.8, ['#c8b8a8', '#ece0d0', '#ffffff'], flat), C(6, 9, 0.6, 6, 1.2, 0.4, BLUE), C(6, 10, 0.6, 13, 1.2, 0.4, BLUE), E(15.4, 8.6, 1.2, 1, ['#a03c28', '#d0603c'], flat)]; if (+open) parts.push(P([[7, 8], [2, 0], [12, 6]], BLUE), P([[10, 8], [15, 0], [13, 7]], BLUE)); else parts.push(C(6, 8, 12, 9, 1.6, 1, ['#0c1430', '#1c2c5c', '#304c8c'], flat)); return paint(19, 15, parts); },
+  quail: () => { const FAWN = ['#4c3420', '#7c5a38', '#ac8454', '#dcbc8c'], parts = [E(12, 11, 8, 6, FAWN), E(19, 6, 3.6, 3.4, FAWN), C(4, 11, 1, 13, 1.6, 1, FAWN), C(22, 6.4, 24, 7, 0.8, 0.5, ['#3c2c20', '#64503c'], flat)]; for (let i = 0; i < 5; i++) parts.push(C(6 + i * 2.6, 8 + i % 2, 8 + i * 2.6, 13, 0.6, 0.5, ['#e8d4a8', '#fff0cc'], flat)); parts.push(C(10, 16, 10, 19, 0.7, 0.7, ['#a87c48', '#d0a468'], flat), C(14, 16, 14, 19, 0.7, 0.7, ['#a87c48', '#d0a468'], flat), E(20, 5.4, 0.7, 0.7, ['#140c0c'], flat)); return paint(26, 20, parts); },
+  lightorb: colour => { const ramp = { gold: ['#c88c2c', '#f0c050', '#ffe8a0', '#fffbe8'], blue: ['#4c7cc8', '#84b4f0', '#c8e4ff', '#ffffff'], rose: ['#c0607c', '#f098ac', '#ffd0d8', '#ffffff'], green: ['#4c9c50', '#84cc74', '#c8f0b0', '#ffffff'] }[colour || 'gold']; return paint(26, 26, [E(13, 13, 11.6, 11.6, [ramp[0], ramp[1], ramp[1]], flat), E(13, 13, 9, 9, [ramp[1], ramp[2], ramp[2]], flat), E(13, 13, 5.6, 5.6, [ramp[2], ramp[3], ramp[3]], flat)]); },
+  // 盛酒的大杯
+  greatcup: () => paint(64, 72, [E(32, 66, 17, 4.4, GOLD), C(32, 64, 32, 46, 4, 3.4, GOLD), E(32, 54, 6, 3, GOLD), P([[8, 12], [56, 12], [50, 38], [40, 48], [24, 48], [14, 38]], GOLD), E(32, 12, 24, 5.4, GOLD), E(32, 12, 20.6, 3.8, ['#4c0c20', '#84183c', '#b8385c'], flat), ...[[-13, 11], [-7, 9.6], [0, 11], [8, 9.6], [14, 11.4]].map(([dx, y]) => E(32 + dx, y, 2.6, 1.8, ['#e8a8b8', '#ffd8e0', '#ffffff'], flat)), ...[-1, 0, 1].map(i => E(32 + i * 13, 27, 2.8, 2.8, ['#702040', '#c04870', '#ffa8c0'], flat))]),
+  goldnecklace: () => { const parts = []; for (let i = 0; i < 9; i++) { const t = i / 8, x = 2.6 + t * 15; parts.push(E(x, 2.4 + Math.sin(t * Math.PI) * 5, 1.5, 1.5, GOLD, flat)); } parts.push(E(10, 9.4, 2.4, 2.4, ['#8c1c2c', '#d04050', '#ff9c98'], flat)); return paint(21, 13, parts); },
+  mannadrops: () => paint(28, 8, [[3, 5], [8, 3], [12, 5.6], [17, 3.4], [21, 5.4], [25, 4]].map(([x, y]) => E(x, y, 1.7, 1.3, ['#c8c0a8', '#f0ead0', '#ffffff'], flat))),
+});
+
+// 葡萄樹：.grow(第幾期)、.burn()、.revive()
+export function growingVine(x, z = -2.6, { scale = P2() ? 0.62 : 1, stage: first = 0 } = {}) {
+  const vine = new Actor('greatvine:' + first, x, z, { scale, sink: 0.08, shadow: false }); vine.stage = first; const swell = async (name, seconds) => { vine.setArt('greatvine:' + name); const { x: wide, y: tall } = vine.mesh.scale; await tween(seconds, t => { vine.mesh.scale.set(wide * (0.86 + 0.14 * t), tall * (0.82 + 0.18 * t), 1); }); vine.mesh.scale.set(wide, tall, 1); };
+  vine.grow = async (to, each = 0.8) => { while (vine.stage < to) { vine.stage += 1; play('chime'); glint(x, 1.6 + vine.stage * 0.6, z + 0.3, '#c8f0a0', 14); await swell(vine.stage, each); } };
+  vine.burn = async () => { play('fire'); play('crackle'); for (let i = 0; i < 6; i++) later(i * 0.16, () => glint(x + (i - 2.5) * scale * 2, 2.4, z + 0.3, '#ff9a40', 14)); await tween(1, () => { }); vine.stage = 0; await swell('burnt', 0.4); };
+  vine.revive = async (to = 5) => { vine.stage = 1; await vine.grow(to, 0.5); }; return vine;
+}
+// 一顆光：.go(x, y, 秒)；.show()；.burst()
+export function orbOfLight(x, y, z = -2, { colour = 'gold', size = P2() ? 0.7 : 0.86, hidden = true } = {}) {
+  const orb = new Actor('lightorb:' + colour, x, z, { y, scale: size, sink: 0, shadow: false, ...(hidden ? { birth: 0.001 } : {}) }), tint = { gold: '#ffe2a0', blue: '#cfe8ff', rose: '#ffd0d8', green: '#c8f0b0' }[colour]; orb.u.uLit.value = 1; const spot = { x, y }; onUpdate(() => { orb.p.x = spot.x; orb.p.y = spot.y + Math.sin(G.time * 1.6 + z) * 0.06; if (orb.u.uBirth.value > 0.5 && R() < 0.12) glint(spot.x, spot.y + size * 0.8, z + 0.1, tint, 1); });
+  orb.show = (seconds = 0.8) => bg(orb.birth(seconds)); orb.go = (toX, toY, seconds = 2) => { const from = { ...spot }; return bg(tween(seconds, t => { const ease = t * t * (3 - 2 * t); spot.x = lerp(from.x, toX, ease); spot.y = lerp(from.y, toY, ease); })); }; orb.burst = (amount = 60) => { glint(spot.x, spot.y + size * 0.8, z + 0.2, tint, amount); play('chime'); }; orb.fade = (seconds = 1) => bg(tween(seconds, t => { orb.u.uBirth.value = Math.max(0.001, 1 - t); })); return orb;
+}
+// 亂成一團的光線：想不明白的事；.untie() 拉成一條直線往上
+export function tangledThought(x, y, { size = P2() ? 1.5 : 1.9, colour = '#b8a8e0' } = {}) {
+  const lamps = farLights(420), knot = t => [x + Math.sin(t * 23) * size * (0.4 + 0.6 * Math.sin(t * 7)), y + Math.cos(t * 17) * size * 0.62 * (0.5 + 0.5 * Math.cos(t * 5))]; for (let i = 0; i < 380; i++) { const [px, py] = knot(i / 380 * 2.6); lamps.add(px, py, -1.6, i % 9 ? colour : '#ffffff', G.time + i * 0.008, 0.1); }
+  return { untie(seconds = 1.4) { play('light'); bg(tween(seconds, t => { lamps.u.k.value = 1 - t; })); const straight = farLights(140); for (let i = 0; i < 110; i++) straight.add(x, 1.4 + i * (P2() ? 0.12 : 0.09), -1.6, '#ffe2a0', G.time + seconds * 0.5 + i * 0.012, 0.15); return straight; } };
+}
+// 箭飛到半空就折斷
+export function arrowsBreak(from, to, count = 4, { gap = 0.3 } = {}) {
+  for (let i = 0; i < count; i++) later(i * gap, () => { const arrow = new Actor('arrow', from[0], from[2], { y: from[1], scale: 0.5, sink: 0, shadow: false, flip: to[0] < from[0] }), high = from[1] + 0.8 + i * 0.5; arrow.u.uFlip.value = to[0] < from[0] ? 1 : 0; play('wind'); bg(tween(0.7, t => { arrow.p.x = lerp(from[0], to[0], t * 0.56); arrow.p.y = lerp(from[1], high, Math.sin(t * 1.6)); }, t => t).then(() => { play('crack'); glint(arrow.p.x, arrow.p.y + 0.2, from[2] + 0.1, '#ffd070', 18); const { x, y } = arrow.p; arrow.remove(); for (const side of [-1, 1]) { const half = new Actor('arrow', x, from[2], { y, scale: 0.26, sink: 0, shadow: false }); bg(tween(0.9, t => { half.p.x = x + side * t * 0.7; half.p.y = y + (0.76 - y) * t * t; half.mesh.rotation.z = side * t * 4; })); } })); });
+}
+// 嗎哪：像雨一樣落下來，地上慢慢有一層白
+export function mannaFall(centre, { seconds = 5, wide = P2() ? 11 : 22 } = {}) {
+  play('star'); const state = { left: seconds }; onUpdate(dt => { state.left -= dt; if (state.left < 0) return; for (let n = 80 * dt; n > R(); n--) sparks().emit({ x: centre + (R() - 0.5) * wide, y: P2() ? 13 : 9, z: -4 + R() * 5, vy: -4 - R() * 2, life: 2.6, size: 0.08 + R() * 0.05, color: '#fff8e0', bright: 1.1, solid: 0.9 }); });
+  const drops = Array.from({ length: P2() ? 16 : 34 }, (_, index) => new Actor('mannadrops', centre + ((index * 0.618) % 1 - 0.5) * wide * 0.9, -2.8 + (index * 0.377 % 1) * 3.4, { scale: 0.7, shadow: false, birth: 0.001 })); drops.forEach((drop, index) => later(1 + index / drops.length * seconds * 0.8, () => bg(drop.birth(0.5)))); return drops;
+}
+// 鵪鶉從風裡飛來，落在營的四面
+export function quailCome(centre, count = P2() ? 8 : 18) {
+  play('wind'); for (let i = 0; i < count; i++) later(i * 0.14, () => { const x = centre + ((i * 0.618) % 1 - 0.5) * (P2() ? 9 : 18), z = -2.4 + (i * 0.377 % 1) * 2.8, bird = new Actor('quail', x + 12, z, { y: P2() ? 9 : 7, scale: 0.62, sink: 0, shadow: false, flip: true }); bird.u.uFlip.value = 1; bg(tween(1.7, t => { bird.p.x = lerp(x + 12, x, t); bird.p.y = lerp(P2() ? 9 : 7, 0.76, t * t) + Math.sin(t * 20) * 0.1 * (1 - t); }, t => t)); });
+}
+// 小鳥飛到一個地方停下來，回傳停著的那隻
+export async function birdSettles(kind, from, to, { seconds = 2.4, scale = 0.6 } = {}) {
+  const bird = new Actor(kind + ':1', from[0], from[2], { y: from[1], scale, sink: 0, shadow: false }); bird.u.uFlip.value = to[0] < from[0] ? 1 : 0; let beat = 0; await tween(seconds, t => { beat += 1; if (beat % 5 === 0) bird.setArt(kind + ':' + (beat % 10 ? 1 : 0)); bird.p.x = lerp(from[0], to[0], t); bird.p.z = lerp(from[2], to[2], t); bird.p.y = lerp(from[1], to[1], t) + Math.sin(t * Math.PI) * 1.2; }); bird.setArt(kind + ':0'); play('bird'); return bird;
+}
+// 牢房：石頭牆、一扇有鐵條的小窗、一扇鎖住的門；.window.k 是窗外的光，.door 可以打開
+export function prisonCell(centre, { mood = 'grief', light = 0.7 } = {}) {
+  begin({ ...DARK, top: '#0c0c12', mid: '#14141c', bot: '#1c1c26', fog: '#121218', hemi: '#a0a8bc', ground: '#34303c', key: '#c8d4f0', hemiI: 0.8 * light, keyI: 0.7 * light, stars: 0, refl: 0, spark: 0.1, fogN: 30, fogF: 120, vig: 0.66, dof: 0.2 }, { pitch: 9, up: 2.4, half: 5.2 }, true); setMood(mood);
+  makeTerrain({ x0: -20, w: 60, z0: -8, d: 36, h: () => 0.75, green: 0, sandTo: 2 }); for (let i = -2; i <= 2; i++) for (let level = 0; level < 4; level++) new Actor(level === 0 && i === 0 ? 'jail:win' : 'jail:x' + (level > 0 ? ':up' : ''), centre + i * 11.96, -4.4 - level * 0.01, { y: 0.7 + level * 5.96, sink: 0, shadow: false });
+  const day = { k: 1 }, door = new Actor('jaildoor', centre + (P2() ? 3.4 : 6), -4.2, { scale: 0.92, shadow: false }); glow(centre, 4.4, -2.6, () => day.k, { c: '#cfe0ff', dist: 13, k: 20 }); return { window: day, door };
+}
